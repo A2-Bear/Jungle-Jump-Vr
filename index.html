@@ -66,65 +66,66 @@
   </a-scene>
 
   <script>
-    /* Original Jungle Jump VR locomotion. This is an independent implementation,
-       not Gorilla Tag's proprietary source code. It uses tracked-hand displacement,
-       contact pushes, grip anchors, gravity, air steering, and collision limits. */
+    /*
+      Jungle Jump VR — independent arm-swing locomotion prototype.
+      This is original code, not Gorilla Tag's proprietary implementation.
+      Physics is initialized immediately (not from a load event that has already fired).
+    */
     AFRAME.registerComponent('hand-locomotion', {
       schema: { hand: {type:'string', default:'left'} },
       init: function () {
         this.grabbing = false;
         this.anchor = new THREE.Vector3();
-        this.previousHand = new THREE.Vector3();
-        this.currentHand = new THREE.Vector3();
-        this.rig = document.querySelector('#rig');
+        this.previous = new THREE.Vector3();
+        this.current = new THREE.Vector3();
+        this.hasPrevious = false;
         this.physics = null;
-        this.onDown = () => this.beginGrab();
-        this.onUp = () => this.endGrab();
-        this.el.addEventListener('gripdown', this.onDown);
-        this.el.addEventListener('gripup', this.onUp);
-        this.el.addEventListener('trackpaddown', this.onDown);
-        this.el.addEventListener('trackpadup', this.onUp);
-        this.el.addEventListener('triggerdown', this.onDown);
-        this.el.addEventListener('triggerup', this.onUp);
-      },
-      beginGrab: function () {
-        if (!this.el.sceneEl.is('vr-mode') || this.grabbing) return;
-        this.el.object3D.getWorldPosition(this.anchor);
-        this.previousHand.copy(this.anchor);
-        this.grabbing = true;
-        this.physics.activeGrabs++;
-        this.el.setAttribute('material', 'color', '#7effd0');
-        const s = document.querySelector('#status');
-        if (s) s.textContent = this.data.hand + ' hand anchored — pull to climb; release to launch.';
-      },
-      endGrab: function () {
-        if (!this.grabbing) return;
-        this.grabbing = false;
-        this.physics.activeGrabs = Math.max(0, this.physics.activeGrabs - 1);
-        this.el.setAttribute('material', 'color', '#ffcf4a');
+        this.onDown = () => {
+          if (!this.physics || !this.el.sceneEl.is('vr-mode') || this.grabbing) return;
+          this.el.object3D.getWorldPosition(this.anchor);
+          if (!this.physics.handTouchesSurface(this.anchor, 0.28)) return;
+          this.grabbing = true;
+          this.previous.copy(this.anchor);
+          this.physics.activeGrabs++;
+          this.el.setAttribute('material', 'color', '#7effd0');
+          this.physics.setStatus(this.data.hand + ' hand grabbed — pull to climb, release to launch.');
+        };
+        this.onUp = () => {
+          if (!this.grabbing) return;
+          this.grabbing = false;
+          this.physics.activeGrabs = Math.max(0, this.physics.activeGrabs - 1);
+          this.el.setAttribute('material', 'color', '#ffcf4a');
+        };
+        ['gripdown','triggerdown'].forEach(e => this.el.addEventListener(e, this.onDown));
+        ['gripup','triggerup'].forEach(e => this.el.addEventListener(e, this.onUp));
       },
       tick: function (time, dt) {
-        if (!this.physics || !this.el.sceneEl.is('vr-mode') || dt <= 0) return;
-        const p = this.el.object3D.getWorldPosition(this.currentHand);
-        if (this.grabbing) {
-          // Keep the grabbed point fixed in world space; moving the hand pulls the rig.
-          const pull = this.anchor.clone().sub(p);
-          const move = pull.multiplyScalar(0.92);
-          this.physics.moveRig(move, dt, true);
-        } else {
-          // Hand contact pushes the body opposite the tracked hand's movement.
-          const delta = p.clone().sub(this.previousHand);
-          if (delta.length() > 0.001 && this.physics.handTouchesSurface(p)) {
-            const push = delta.multiplyScalar(-0.92);
-            push.y *= 0.9;
-            this.physics.moveRig(push, dt, false);
-          }
+        if (!this.physics || !this.physics.ready || !this.el.sceneEl.is('vr-mode') || dt <= 0) return;
+        this.el.object3D.getWorldPosition(this.current);
+        if (!this.hasPrevious) {
+          this.previous.copy(this.current);
+          this.hasPrevious = true;
+          return;
         }
-        this.previousHand.copy(this.el.object3D.getWorldPosition(new THREE.Vector3()));
+        const delta = this.current.clone().sub(this.previous);
+        const distance = delta.length();
+
+        if (this.grabbing) {
+          // A grabbed hand is a fixed world anchor: pull the rig opposite hand movement.
+          const pull = this.previous.clone().sub(this.current);
+          this.physics.applyHandDisplacement(pull, dt, true);
+        } else if (distance > 0.0005 && distance < 0.35 &&
+                   this.physics.handTouchesSurface(this.current, 0.20)) {
+          // Contact push: the body moves opposite the hand's movement into/along a surface.
+          const push = delta.clone().multiplyScalar(-1);
+          this.physics.applyHandDisplacement(push, dt, false);
+        }
+        this.previous.copy(this.current);
       },
       remove: function () {
-        this.endGrab();
-        ['gripdown','gripup','trackpaddown','trackpadup','triggerdown','triggerup'].forEach(e => this.el.removeEventListener(e, e.endsWith('down') ? this.onDown : this.onUp));
+        if (this.grabbing && this.physics) this.physics.activeGrabs = Math.max(0, this.physics.activeGrabs - 1);
+        ['gripdown','triggerdown'].forEach(e => this.el.removeEventListener(e, this.onDown));
+        ['gripup','triggerup'].forEach(e => this.el.removeEventListener(e, this.onUp));
       }
     });
 
@@ -133,65 +134,145 @@
         this.rig = this.el;
         this.velocity = new THREE.Vector3();
         this.activeGrabs = 0;
-        this.lastMove = new THREE.Vector3();
-        this.surfaces = [];
-        this.tmp = new THREE.Vector3();
         this.ready = false;
-        this.el.sceneEl.addEventListener('loaded', () => {
-          this.surfaces = Array.from(document.querySelectorAll('.locomotion-surface'));
-          this.surfaces.forEach(o => { if (o.object3D) o.object3D.updateMatrixWorld(true); });
-          document.querySelectorAll('[hand-locomotion]').forEach(h => { const c = h.components['hand-locomotion']; if(c) c.physics = this; });
-          this.ready = true;
+        this.colliders = [];
+        this.statusEl = document.querySelector('#status');
+        this.radius = 0.27;
+        this.bodyHeight = 1.55;
+        this.tmpBox = new THREE.Box3();
+        this.tmpVec = new THREE.Vector3();
+
+        // This component is attached after A-Frame's loaded event, so initialize now.
+        this.buildColliders();
+        this.ready = true;
+        document.querySelectorAll('[hand-locomotion]').forEach(h => {
+          const c = h.components['hand-locomotion'];
+          if (c) c.physics = this;
         });
       },
-      handTouchesSurface: function (worldPoint) {
-        // Ground contact plus approximate world-space bounds for platforms and trunks.
-        if (worldPoint.y <= 0.22) return true;
-        for (const obj of this.surfaces) {
-          if (!obj.object3D) continue;
-          const mesh = obj.getObject3D('mesh');
-          if (!mesh) continue;
+
+      setStatus: function (message) {
+        if (this.statusEl) this.statusEl.textContent = message;
+      },
+
+      buildColliders: function () {
+        this.colliders = [];
+        document.querySelectorAll('.locomotion-surface').forEach(el => {
+          const mesh = el.getObject3D('mesh');
+          if (!mesh) return;
+          mesh.updateMatrixWorld(true);
           const box = new THREE.Box3().setFromObject(mesh);
-          box.expandByScalar(0.16);
-          if (box.containsPoint(worldPoint)) return true;
+          if (!box.isEmpty()) this.colliders.push({el, box});
+        });
+      },
+
+      handTouchesSurface: function (point, extra) {
+        // Hand contact uses each actual mesh's world-space bounding box.
+        for (const c of this.colliders) {
+          c.el.object3D.updateMatrixWorld(true);
+          const mesh = c.el.getObject3D('mesh');
+          if (!mesh) continue;
+          c.box.setFromObject(mesh).expandByScalar(extra);
+          if (c.box.containsPoint(point)) return true;
         }
         return false;
       },
-      moveRig: function (move, dt, anchored) {
+
+      applyHandDisplacement: function (move, dt, anchored) {
         if (!this.ready) return;
-        const rigPos = this.rig.object3D.position;
-        const before = rigPos.clone();
-        // Limit a single frame's correction to avoid tracking spikes teleporting the player.
-        if (move.length() > 0.22) move.setLength(0.22);
-        rigPos.add(move);
-        this.resolvePlayerCollision();
-        const actual = rigPos.clone().sub(before);
-        if (dt > 0) {
-          const imparted = actual.clone().multiplyScalar(1 / Math.max(dt / 1000, 0.016));
-          if (anchored) this.velocity.lerp(imparted, 0.35);
-          else this.velocity.addScaledVector(imparted, 0.16);
+        // Preserve direction while limiting tracking spikes, but don't smooth away normal arm swings.
+        const maxStep = 0.24;
+        if (move.length() > maxStep) move.setLength(maxStep);
+        const before = this.rig.object3D.position.clone();
+        this.rig.object3D.position.add(move);
+        this.resolveBodyCollisions(before);
+
+        const actual = this.rig.object3D.position.clone().sub(before);
+        const seconds = Math.max(dt / 1000, 0.011);
+        const handVelocity = actual.clone().multiplyScalar(1 / seconds);
+        if (anchored) this.velocity.lerp(handVelocity, 0.55);
+        else this.velocity.addScaledVector(handVelocity, 0.30);
+
+        // Keep physically plausible speed while allowing quick arm-powered launches.
+        const maxSpeed = 8.5;
+        if (this.velocity.length() > maxSpeed) this.velocity.setLength(maxSpeed);
+      },
+
+      resolveBodyCollisions: function (previousPosition) {
+        const p = this.rig.object3D.position;
+        const floorY = 0;
+        if (p.y < floorY) {
+          p.y = floorY;
+          if (this.velocity.y < 0) this.velocity.y = 0;
+        }
+
+        // Circular island boundary.
+        const radial = Math.hypot(p.x, p.z);
+        if (radial > 12.35) {
+          p.x *= 12.35 / radial;
+          p.z *= 12.35 / radial;
+          this.velocity.x *= 0.25;
+          this.velocity.z *= 0.25;
+        }
+
+        // Approximate the player as a vertical capsule. Resolve against solid AABBs.
+        // Platforms are treated as walkable tops; tree trunks and other obstacles block the body.
+        const bodyMinY = p.y + 0.12;
+        const bodyMaxY = p.y + this.bodyHeight;
+        for (const c of this.colliders) {
+          const b = c.box;
+          if (b.max.y < bodyMinY || b.min.y > bodyMaxY) continue;
+
+          const closestX = THREE.MathUtils.clamp(p.x, b.min.x, b.max.x);
+          const closestZ = THREE.MathUtils.clamp(p.z, b.min.z, b.max.z);
+          const dx = p.x - closestX;
+          const dz = p.z - closestZ;
+          const d2 = dx*dx + dz*dz;
+          if (d2 < this.radius*this.radius && d2 > 1e-8) {
+            const d = Math.sqrt(d2);
+            const nx = dx / d, nz = dz / d;
+            const overlap = this.radius - d;
+            p.x += nx * overlap;
+            p.z += nz * overlap;
+            const into = this.velocity.x*nx + this.velocity.z*nz;
+            if (into < 0) {
+              this.velocity.x -= into * nx;
+              this.velocity.z -= into * nz;
+            }
+          } else if (d2 <= 1e-8) {
+            // If centered over a box, resolve toward the nearest horizontal face.
+            const options = [
+              {v: Math.abs(p.x-b.min.x), x:-1, z:0},
+              {v: Math.abs(b.max.x-p.x), x:1, z:0},
+              {v: Math.abs(p.z-b.min.z), x:0, z:-1},
+              {v: Math.abs(b.max.z-p.z), x:0, z:1}
+            ].sort((a,b)=>a.v-b.v);
+            const n = options[0];
+            const push = this.radius + n.v;
+            p.x += n.x*push; p.z += n.z*push;
+          }
         }
       },
-      resolvePlayerCollision: function () {
-        const pos = this.rig.object3D.position;
-        // Keep the player above the island floor; camera height is 1.6 m.
-        pos.y = Math.max(0, pos.y);
-        // Keep the player within the island boundary.
-        const radius = Math.hypot(pos.x, pos.z);
-        if (radius > 12.35) { pos.x *= 12.35 / radius; pos.z *= 12.35 / radius; this.velocity.multiplyScalar(0.55); }
-      },
+
       tick: function (time, dt) {
         if (!this.ready || !this.el.sceneEl.is('vr-mode') || dt <= 0) return;
-        const step = Math.min(dt / 1000, 0.04);
+        const step = Math.min(dt / 1000, 0.035);
         if (this.activeGrabs === 0) {
-          // Gravity and air control; arm pushes continuously add momentum.
-          this.velocity.y -= 9.8 * step;
-          this.velocity.x *= Math.pow(0.985, step * 60);
-          this.velocity.z *= Math.pow(0.985, step * 60);
-          const pos = this.rig.object3D.position;
-          pos.addScaledVector(this.velocity, step);
-          if (pos.y < 0) { pos.y = 0; if (this.velocity.y < 0) this.velocity.y = 0; this.velocity.x *= 0.985; this.velocity.z *= 0.985; }
-          this.resolvePlayerCollision();
+          this.velocity.y -= 9.81 * step;
+          // Light air drag, stronger ground drag.
+          const onGround = this.rig.object3D.position.y <= 0.001;
+          const drag = onGround ? 0.90 : 0.992;
+          this.velocity.x *= Math.pow(drag, step*60);
+          this.velocity.z *= Math.pow(drag, step*60);
+
+          const before = this.rig.object3D.position.clone();
+          this.rig.object3D.position.addScaledVector(this.velocity, step);
+          this.resolveBodyCollisions(before);
+
+          if (this.rig.object3D.position.y <= 0) {
+            this.rig.object3D.position.y = 0;
+            if (this.velocity.y < 0) this.velocity.y = 0;
+          }
         }
       }
     });
@@ -201,15 +282,17 @@
       const rig = document.querySelector('#rig');
       rig.setAttribute('gorilla-physics', '');
       document.querySelector('#status').textContent = 'Ready. Enter VR and push off surfaces with your hands.';
-      // Components may initialize in either order; connect after the scene is ready.
-      setTimeout(() => {
-        const physics = rig.components['gorilla-physics'];
-        document.querySelectorAll('[hand-locomotion]').forEach(h => { if(h.components['hand-locomotion']) h.components['hand-locomotion'].physics = physics; });
-      }, 250);
     });
-    document.querySelector('#start').addEventListener('click', () => { document.querySelector('#panel').style.display = 'none'; });
-    scene.addEventListener('enter-vr', () => { document.querySelector('#panel').style.display = 'none'; });
-    scene.addEventListener('exit-vr', () => { document.querySelector('#panel').style.display = 'block'; });
+    document.querySelector('#start').addEventListener('click', () => {
+      document.querySelector('#panel').style.display = 'none';
+    });
+    scene.addEventListener('enter-vr', () => {
+      document.querySelector('#panel').style.display = 'none';
+      document.querySelector('#status').textContent = 'VR active — push your hands against surfaces to move.';
+    });
+    scene.addEventListener('exit-vr', () => {
+      document.querySelector('#panel').style.display = 'block';
+    });
   </script>
 </body>
 </html>
