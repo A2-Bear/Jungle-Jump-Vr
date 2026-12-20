@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Jungle Jump VR — Locomotion Prototype 02</title>
+  <script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script>
+  <style>
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101d2a;font-family:system-ui,sans-serif}
+    #panel{position:fixed;z-index:5;top:12px;left:12px;right:12px;max-width:460px;margin:auto;color:#fff;background:rgba(13,25,38,.88);border:1px solid rgba(255,255,255,.2);border-radius:16px;padding:12px 14px;box-sizing:border-box;backdrop-filter:blur(8px)}
+    #panel strong{color:#8fffd0} #panel p{margin:5px 0;font-size:13px;line-height:1.4} #status{font-size:12px;color:#ffe69a}
+    #start{margin-top:7px;border:0;border-radius:10px;padding:9px 13px;background:#7ef0bb;color:#10251d;font-weight:800}
+    #hint{position:fixed;bottom:12px;left:12px;right:12px;text-align:center;color:white;font-size:12px;text-shadow:0 2px 5px #000;pointer-events:none}
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <strong>JUNGLE JUMP VR · LOCOMOTION PROTOTYPE 02</strong>
+    <p>Enter VR. Swing your hands into the floor or solid surfaces to push away. Hold Grip on a surface to grab and climb; release to launch with your momentum.</p>
+    <p id="status">Loading the island…</p>
+    <button id="start" type="button">Hide instructions</button>
+  </div>
+  <div id="hint">Swing to push · Hold Grip to climb · Release to launch · Use both hands</div>
+
+  <a-scene background="color: #8be6ff" renderer="antialias: true; colorManagement: true" vr-mode-ui="enabled: true" webxr="optionalFeatures: local-floor, bounded-floor" shadow="type: pcfsoft" loading-screen="enabled: false">
+    <a-entity light="type: ambient; color: #ffffff; intensity: 1.1"></a-entity>
+    <a-entity light="type: directional; color: #fff4d6; intensity: 1.5; castShadow: true" position="-4 9 5"></a-entity>
+    <a-entity id="rig" position="0 0 4">
+      <a-camera id="camera" position="0 1.6 0" wasd-controls-enabled="false" look-controls="pointerLockEnabled: false"></a-camera>
+      <a-entity id="leftHand" hand-locomotion="hand: left" tracked-controls="hand: left; idPrefix: OpenXR" oculus-touch-controls="hand: left" geometry="primitive: sphere; radius: .12" material="color: #ffcf4a; emissive: #6a3b00; emissiveIntensity: .2" visible="true"></a-entity>
+      <a-entity id="rightHand" hand-locomotion="hand: right" tracked-controls="hand: right; idPrefix: OpenXR" oculus-touch-controls="hand: right" geometry="primitive: sphere; radius: .12" material="color: #ffcf4a; emissive: #6a3b00; emissiveIntensity: .2" visible="true"></a-entity>
+    </a-entity>
+
+    <!-- Walkable ground and solid climb/push surfaces -->
+    <a-cylinder class="locomotion-surface" position="0 -.45 0" radius="13" height=".9" material="color: #53c96b; roughness: 1" shadow></a-cylinder>
+    <a-cylinder position="0 -.05 0" radius="13.1" height=".12" material="color: #8cdd70"></a-cylinder>
+    <a-cylinder class="locomotion-surface" position="0 .45 -3.5" radius="1.5" height=".55" material="color: #ff8c42" shadow></a-cylinder>
+    <a-cylinder class="locomotion-surface" position="2.8 1.05 -5.4" radius="1.25" height=".5" material="color: #a77bff" shadow></a-cylinder>
+    <a-cylinder class="locomotion-surface" position="-2.9 1.55 -6.8" radius="1.35" height=".5" material="color: #ff5c9a" shadow></a-cylinder>
+    <a-box class="locomotion-surface" position="0 2.1 -9" width="3.2" height=".55" depth="2.4" material="color: #37c9d0" shadow></a-box>
+    <a-cylinder class="locomotion-surface" position="5 2.0 -8" radius="1.1" height=".5" material="color: #ffd447" shadow></a-cylinder>
+
+    <!-- Trees are solid surfaces for climbing and pushing -->
+    <a-entity position="-7 0 -3">
+      <a-cylinder class="locomotion-surface" position="0 1.2 0" radius=".34" height="2.4" material="color:#89552e"></a-cylinder>
+      <a-cone class="locomotion-surface" position="0 3 0" radius-bottom="1.45" radius-top=".12" height="2.5" material="color:#159b70"></a-cone>
+      <a-cone class="locomotion-surface" position="0 4.1 0" radius-bottom="1.05" radius-top="0" height="2" material="color:#35c879"></a-cone>
+    </a-entity>
+    <a-entity position="7 0 -5">
+      <a-cylinder class="locomotion-surface" position="0 1.2 0" radius=".34" height="2.4" material="color:#89552e"></a-cylinder>
+      <a-cone class="locomotion-surface" position="0 3 0" radius-bottom="1.5" radius-top=".1" height="2.6" material="color:#168b83"></a-cone>
+      <a-cone class="locomotion-surface" position="0 4.2 0" radius-bottom="1.05" radius-top="0" height="2" material="color:#36c6a1"></a-cone>
+    </a-entity>
+    <a-entity position="-9 0 -9">
+      <a-cylinder class="locomotion-surface" position="0 1.2 0" radius=".34" height="2.4" material="color:#89552e"></a-cylinder>
+      <a-cone class="locomotion-surface" position="0 3 0" radius-bottom="1.6" radius-top=".1" height="2.8" material="color:#248f55"></a-cone>
+    </a-entity>
+    <a-entity position="9 0 2">
+      <a-cylinder class="locomotion-surface" position="0 1.2 0" radius=".34" height="2.4" material="color:#89552e"></a-cylinder>
+      <a-cone class="locomotion-surface" position="0 3 0" radius-bottom="1.6" radius-top=".1" height="2.8" material="color:#20a76b"></a-cone>
+    </a-entity>
+    <a-sphere position="-3 3.3 -4" radius=".35" material="color:#fff06a; emissive:#8b6e00; emissiveIntensity:.35"></a-sphere>
+    <a-sphere position="3.8 3.8 -6.5" radius=".28" material="color:#ff76c8; emissive:#7c164f; emissiveIntensity:.35"></a-sphere>
+    <a-sphere position="0 4.2 -10" radius=".4" material="color:#8bfff0; emissive:#087d70; emissiveIntensity:.35"></a-sphere>
+    <a-sky color="#8be6ff"></a-sky>
+  </a-scene>
+
+  <script>
+    /* Original Jungle Jump VR locomotion. This is an independent implementation,
+       not Gorilla Tag's proprietary source code. It uses tracked-hand displacement,
+       contact pushes, grip anchors, gravity, air steering, and collision limits. */
+    AFRAME.registerComponent('hand-locomotion', {
+      schema: { hand: {type:'string', default:'left'} },
+      init: function () {
+        this.grabbing = false;
+        this.anchor = new THREE.Vector3();
+        this.previousHand = new THREE.Vector3();
+        this.currentHand = new THREE.Vector3();
+        this.rig = document.querySelector('#rig');
+        this.physics = null;
+        this.onDown = () => this.beginGrab();
+        this.onUp = () => this.endGrab();
+        this.el.addEventListener('gripdown', this.onDown);
+        this.el.addEventListener('gripup', this.onUp);
+        this.el.addEventListener('trackpaddown', this.onDown);
+        this.el.addEventListener('trackpadup', this.onUp);
+        this.el.addEventListener('triggerdown', this.onDown);
+        this.el.addEventListener('triggerup', this.onUp);
+      },
+      beginGrab: function () {
+        if (!this.el.sceneEl.is('vr-mode') || this.grabbing) return;
+        this.el.object3D.getWorldPosition(this.anchor);
+        this.previousHand.copy(this.anchor);
+        this.grabbing = true;
+        this.physics.activeGrabs++;
+        this.el.setAttribute('material', 'color', '#7effd0');
+        const s = document.querySelector('#status');
+        if (s) s.textContent = this.data.hand + ' hand anchored — pull to climb; release to launch.';
+      },
+      endGrab: function () {
+        if (!this.grabbing) return;
+        this.grabbing = false;
+        this.physics.activeGrabs = Math.max(0, this.physics.activeGrabs - 1);
+        this.el.setAttribute('material', 'color', '#ffcf4a');
+      },
+      tick: function (time, dt) {
+        if (!this.physics || !this.el.sceneEl.is('vr-mode') || dt <= 0) return;
+        const p = this.el.object3D.getWorldPosition(this.currentHand);
+        if (this.grabbing) {
+          // Keep the grabbed point fixed in world space; moving the hand pulls the rig.
+          const pull = this.anchor.clone().sub(p);
+          const move = pull.multiplyScalar(0.92);
+          this.physics.moveRig(move, dt, true);
+        } else {
+          // Hand contact pushes the body opposite the tracked hand's movement.
+          const delta = p.clone().sub(this.previousHand);
+          if (delta.length() > 0.001 && this.physics.handTouchesSurface(p)) {
+            const push = delta.multiplyScalar(-0.92);
+            push.y *= 0.9;
+            this.physics.moveRig(push, dt, false);
+          }
+        }
+        this.previousHand.copy(this.el.object3D.getWorldPosition(new THREE.Vector3()));
+      },
+      remove: function () {
+        this.endGrab();
+        ['gripdown','gripup','trackpaddown','trackpadup','triggerdown','triggerup'].forEach(e => this.el.removeEventListener(e, e.endsWith('down') ? this.onDown : this.onUp));
+      }
+    });
+
+    AFRAME.registerComponent('gorilla-physics', {
+      init: function () {
+        this.rig = this.el;
+        this.velocity = new THREE.Vector3();
+        this.activeGrabs = 0;
+        this.lastMove = new THREE.Vector3();
+        this.surfaces = [];
+        this.tmp = new THREE.Vector3();
+        this.ready = false;
+        this.el.sceneEl.addEventListener('loaded', () => {
+          this.surfaces = Array.from(document.querySelectorAll('.locomotion-surface'));
+          this.surfaces.forEach(o => { if (o.object3D) o.object3D.updateMatrixWorld(true); });
+          document.querySelectorAll('[hand-locomotion]').forEach(h => { const c = h.components['hand-locomotion']; if(c) c.physics = this; });
+          this.ready = true;
+        });
+      },
+      handTouchesSurface: function (worldPoint) {
+        // Ground contact plus approximate world-space bounds for platforms and trunks.
+        if (worldPoint.y <= 0.22) return true;
+        for (const obj of this.surfaces) {
+          if (!obj.object3D) continue;
+          const mesh = obj.getObject3D('mesh');
+          if (!mesh) continue;
+          const box = new THREE.Box3().setFromObject(mesh);
+          box.expandByScalar(0.16);
+          if (box.containsPoint(worldPoint)) return true;
+        }
+        return false;
+      },
+      moveRig: function (move, dt, anchored) {
+        if (!this.ready) return;
+        const rigPos = this.rig.object3D.position;
+        const before = rigPos.clone();
+        // Limit a single frame's correction to avoid tracking spikes teleporting the player.
+        if (move.length() > 0.22) move.setLength(0.22);
+        rigPos.add(move);
+        this.resolvePlayerCollision();
+        const actual = rigPos.clone().sub(before);
+        if (dt > 0) {
+          const imparted = actual.clone().multiplyScalar(1 / Math.max(dt / 1000, 0.016));
+          if (anchored) this.velocity.lerp(imparted, 0.35);
+          else this.velocity.addScaledVector(imparted, 0.16);
+        }
+      },
+      resolvePlayerCollision: function () {
+        const pos = this.rig.object3D.position;
+        // Keep the player above the island floor; camera height is 1.6 m.
+        pos.y = Math.max(0, pos.y);
+        // Keep the player within the island boundary.
+        const radius = Math.hypot(pos.x, pos.z);
+        if (radius > 12.35) { pos.x *= 12.35 / radius; pos.z *= 12.35 / radius; this.velocity.multiplyScalar(0.55); }
+      },
+      tick: function (time, dt) {
+        if (!this.ready || !this.el.sceneEl.is('vr-mode') || dt <= 0) return;
+        const step = Math.min(dt / 1000, 0.04);
+        if (this.activeGrabs === 0) {
+          // Gravity and air control; arm pushes continuously add momentum.
+          this.velocity.y -= 9.8 * step;
+          this.velocity.x *= Math.pow(0.985, step * 60);
+          this.velocity.z *= Math.pow(0.985, step * 60);
+          const pos = this.rig.object3D.position;
+          pos.addScaledVector(this.velocity, step);
+          if (pos.y < 0) { pos.y = 0; if (this.velocity.y < 0) this.velocity.y = 0; this.velocity.x *= 0.985; this.velocity.z *= 0.985; }
+          this.resolvePlayerCollision();
+        }
+      }
+    });
+
+    const scene = document.querySelector('a-scene');
+    scene.addEventListener('loaded', () => {
+      const rig = document.querySelector('#rig');
+      rig.setAttribute('gorilla-physics', '');
+      document.querySelector('#status').textContent = 'Ready. Enter VR and push off surfaces with your hands.';
+      // Components may initialize in either order; connect after the scene is ready.
+      setTimeout(() => {
+        const physics = rig.components['gorilla-physics'];
+        document.querySelectorAll('[hand-locomotion]').forEach(h => { if(h.components['hand-locomotion']) h.components['hand-locomotion'].physics = physics; });
+      }, 250);
+    });
+    document.querySelector('#start').addEventListener('click', () => { document.querySelector('#panel').style.display = 'none'; });
+    scene.addEventListener('enter-vr', () => { document.querySelector('#panel').style.display = 'none'; });
+    scene.addEventListener('exit-vr', () => { document.querySelector('#panel').style.display = 'block'; });
+  </script>
+</body>
+</html>
