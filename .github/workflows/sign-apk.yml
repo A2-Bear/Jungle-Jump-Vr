@@ -10,12 +10,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Generate keystore and sign APK
+      - name: Sign APK
         run: |
-          keytool -genkeypair -v -keystore release.keystore -alias junglejump \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass junglejump123 -keypass junglejump123 \
-            -dname "CN=JungleJumpVR, O=A2Bear, C=US"
           BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
           "$BUILD_TOOLS/zipalign" -p -f 4 "Jungle Jump VR-unsigned.apk" aligned.apk
           "$BUILD_TOOLS/apksigner" sign --ks release.keystore \
@@ -26,6 +22,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: signed-apk
-          path: |
-            Jungle-Jump-VR-signed.apk
-            release.keystore
+          path: Jungle-Jump-VR-signed.apk
