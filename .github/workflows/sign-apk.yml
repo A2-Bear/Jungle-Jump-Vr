@@ -10,15 +10,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Sign APK
+      - name: Sign APK and print SHA-256
         run: |
           BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
           "$BUILD_TOOLS/zipalign" -p -f 4 "Jungle Jump VR-unsigned.apk" aligned.apk
-          "$BUILD_TOOLS/apksigner" sign --ks release.keystore \
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release.keystore \
             --ks-pass pass:junglejump123 \
             --ks-key-alias junglejump \
             --key-pass pass:junglejump123 \
             --out "Jungle-Jump-VR-signed.apk" aligned.apk
+          "$BUILD_TOOLS/apksigner" verify --print-certs "Jungle-Jump-VR-signed.apk" || true
+          keytool -list -v -keystore release.keystore -alias junglejump -storepass junglejump123 | grep -i "SHA256:" || true
       - uses: actions/upload-artifact@v4
         with:
           name: signed-apk
