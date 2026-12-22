@@ -1,3 +1,1 @@
-this is in VERY EARLY ALPHA
-
-it currently does not have multiplayer, proper physics, or a full map.
+this game is in pre alpha, and currently runs as a meta Webxr.
