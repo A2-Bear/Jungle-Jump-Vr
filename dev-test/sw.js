@@ -1,6 +1,6 @@
 // Jungle Jump VR service worker: the page itself is always fetched fresh (so GitHub updates show up),
 // libraries from the CDN are cached after the first load so the game starts faster and survives a flaky connection.
-const C = 'jjvr-v1';
+const C = 'jjvr-dev';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'])).catch(() => {})); });
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', e => {
